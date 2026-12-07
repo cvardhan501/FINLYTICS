@@ -1,39 +1,55 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
-import { Mail, ArrowLeft, Send, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Mail, ArrowLeft, Send, CheckCircle2, AlertCircle, RotateCcw, Loader2 } from 'lucide-react';
+import {
+  ForgotPasswordStatus,
+  submitForgotPasswordRequest,
+} from '@/lib/auth/forgotPasswordClient';
+import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<ForgotPasswordStatus>('idle');
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [successRunId, setSuccessRunId] = useState(0);
+  const isSubmittingRef = useRef(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  const isLoading = status === 'loading';
+  const isSuccess = status === 'success' && Boolean(successMsg);
+
+  const runSubmit = async () => {
+    if (isSubmittingRef.current || status === 'loading') {
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setStatus('loading');
     setSuccessMsg('');
     setErrorMsg('');
 
     try {
-      const res = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
+      const outcome = await submitForgotPasswordRequest(email);
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to send password reset email.');
+      if (outcome.status === 'success') {
+        setSuccessRunId((prev) => prev + 1);
+        setSuccessMsg(outcome.message);
+        setStatus('success');
+      } else {
+        setSuccessMsg('');
+        setErrorMsg(outcome.message);
+        setStatus('error');
       }
-
-      setSuccessMsg(data.message || 'Password reset link sent to your email successfully!');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to process password reset request.');
     } finally {
-      setLoading(false);
+      isSubmittingRef.current = false;
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runSubmit();
   };
 
   return (
@@ -55,20 +71,23 @@ export default function ForgotPasswordPage() {
           </p>
         </div>
 
-        {/* Animated Green Tick Checkmark Banner when Email Sent Successfully */}
-        {successMsg ? (
-          <div className="p-6 bg-emerald-50/80 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-center space-y-3 animate-in fade-in zoom-in-95 duration-300">
-            <div className="w-14 h-14 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto shadow-md animate-bounce">
+        {/* Success Tick Banner: rendered strictly after HTTP 200 + success: true, animates once */}
+        {isSuccess ? (
+          <div
+            key={successRunId}
+            className="p-6 bg-emerald-50/80 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-center space-y-3"
+          >
+            <div className="w-14 h-14 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto shadow-md animate-success-pop">
               <CheckCircle2 className="w-8 h-8 stroke-[2.5]" />
             </div>
             <h3 className="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
-              Email Sent Successfully!
+              Check Your Email
             </h3>
             <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed font-medium">
               {successMsg}
             </p>
             <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
-              Check your inbox & spam folder. The link is valid for 15 minutes.
+              If an account exists for that email, check your inbox and spam folder. Any reset link sent is valid for 15 minutes.
             </p>
             <div className="pt-2">
               <Link
@@ -92,27 +111,46 @@ export default function ForgotPasswordPage() {
                   placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  disabled={isLoading}
                   required
-                  className="w-full pl-9 pr-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#187A4E]"
+                  className="w-full pl-9 pr-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#187A4E] disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
 
-            {/* Error / Failure Message Banner */}
-            {errorMsg && (
-              <div className="p-3 bg-red-50 text-red-800 dark:bg-red-950/70 dark:text-red-300 border border-red-200 dark:border-red-900 rounded-lg font-medium flex items-start gap-2 text-xs">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+            {/* Error Banner with Retry action */}
+            {status === 'error' && errorMsg && (
+              <div
+                role="alert"
+                className="p-3 bg-red-50 text-red-800 dark:bg-red-950/70 dark:text-red-300 border border-red-200 dark:border-red-900 rounded-lg font-medium flex items-start justify-between gap-3 text-xs"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={runSubmit}
+                  disabled={isLoading}
+                  className="inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-md bg-red-100 hover:bg-red-200 dark:bg-red-900/50 dark:hover:bg-red-900 text-red-800 dark:text-red-200 font-semibold transition-colors disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Retry</span>
+                </button>
               </div>
             )}
 
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-[#187A4E] hover:bg-[#13633F] text-white font-bold text-sm rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2"
+              disabled={isLoading}
+              aria-busy={isLoading}
+              className="w-full py-3 bg-[#187A4E] hover:bg-[#13633F] text-white font-bold text-sm rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {loading ? (
-                <span>Sending Email...</span>
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sending Request...</span>
+                </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
@@ -123,6 +161,7 @@ export default function ForgotPasswordPage() {
           </form>
         )}
       </div>
+      <LegalFooterLinks className="mt-6" />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   Plus,
   PiggyBank,
 } from 'lucide-react';
+import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
 
 interface DesktopSidebarProps {
   onOpenAddModal: () => void;
@@ -103,6 +104,10 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ onOpenAddModal }
             </Link>
           );
         })}
+      </div>
+
+      <div className="mt-auto pt-4 border-t border-gray-100 dark:border-slate-800">
+        <LegalFooterLinks />
       </div>
     </aside>
   );

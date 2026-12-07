@@ -36,6 +36,8 @@ const PUBLIC_ROUTES = [
   '/auth/forgot-password',
   '/auth/reset-password',
   '/restore-account',
+  '/privacy',
+  '/terms',
 ];
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -69,6 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const isPublicRoute = PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
+  const isLegalRoute = pathname === '/privacy' || pathname === '/terms';
 
   // Protect client routes
   useEffect(() => {
@@ -139,8 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Render Splash Screen during initial session check
-  if (authStatus === 'loading') {
+  // Render Splash Screen during initial session check (skip for static legal pages)
+  if (authStatus === 'loading' && !isLegalRoute) {
     return (
       <div className="min-h-screen bg-[#F8FAF9] dark:bg-slate-950 flex flex-col items-center justify-center p-4 text-center">
         <div className="space-y-4 animate-pulse">

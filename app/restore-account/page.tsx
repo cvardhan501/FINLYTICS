@@ -421,7 +421,7 @@ export default function RestoreAccountPage() {
 
             <div className="p-3 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 rounded-xl text-left space-y-1 font-semibold">
               <p>✓ Secured with email ({newEmail})</p>
-              <p>✓ Resend password recovery active</p>
+              <p>✓ Email password recovery active</p>
               <p>✓ Modern FINLYTICS session initialized</p>
             </div>
 

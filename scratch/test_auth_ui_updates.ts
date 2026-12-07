@@ -18,15 +18,19 @@ async function testAuthUiUpdates() {
   console.assert(!loginCode.includes('Restore Previous Account'), 'Restore Previous Account link still present in login page');
   console.log('✓ Test 2 Passed: Restore Previous Account link completely removed from login section.');
 
-  // Test 3: Unregistered email validation in API
-  console.assert(forgotApiCode.includes('status: 404'), 'Missing 404 status in forgot password API');
-  console.assert(forgotApiCode.includes('No account registered with this email address'), 'Missing explicit 404 error message');
-  console.log('✓ Test 3 Passed: Forgot password API returns HTTP 404 for unregistered email addresses.');
+  // Test 3: Anti-enumeration generic 200 response in forgot password API
+  console.assert(!forgotApiCode.includes('status: 404'), 'Forgot password API must not return 404 to prevent email enumeration');
+  console.assert(
+    forgotApiCode.includes('If an account exists with this email address, you will receive a password reset link shortly.'),
+    'Missing generic anti-enumeration response message in forgot password API'
+  );
+  console.log('✓ Test 3 Passed: Forgot password API returns generic 200 response to prevent email enumeration.');
 
-  // Test 4: Animated tick badge in forgot password UI
+  // Test 4: Single-play animated tick badge in forgot password UI (strictly after HTTP 200)
   console.assert(forgotCode.includes('CheckCircle2'), 'Missing CheckCircle2 checkmark in forgot password page');
-  console.assert(forgotCode.includes('animate-bounce'), 'Missing bounce animation for tick mark');
-  console.log('✓ Test 4 Passed: Forgot password page displays animated green checkmark tick on success.');
+  console.assert(forgotCode.includes('animate-success-pop'), 'Missing single-play success animation for tick mark');
+  console.assert(!forgotCode.includes('animate-bounce'), 'Infinite animate-bounce should not be used on success tick');
+  console.log('✓ Test 4 Passed: Forgot password page displays single-play animated green checkmark tick on success.');
 
   console.log('--- ALL AUTH UI & FORGOT PASSWORD TESTS PASSED ---');
   process.exit(0);

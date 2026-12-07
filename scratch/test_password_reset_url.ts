@@ -1,4 +1,4 @@
-import { getAppUrl } from '../lib/email/resend';
+import { getAppUrl } from '../lib/email/gmail';
 
 async function testPasswordResetUrl() {
   console.log('--- RUNNING FORGOT PASSWORD RESET URL TESTS ---');

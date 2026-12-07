@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -113,12 +114,13 @@ export default function LoginPage() {
         </form>
 
         <div className="text-center text-xs text-gray-500 pt-2 border-t border-gray-100 dark:border-slate-800">
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link href="/auth/register" className="font-bold text-[#187A4E] hover:underline">
             Create Account
           </Link>
         </div>
       </div>
+      <LegalFooterLinks className="mt-6" />
     </div>
   );
 }

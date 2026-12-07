@@ -22,11 +22,15 @@ export async function POST(req: NextRequest) {
     }
 
     const hashedToken = hashToken(token);
-    const tokenDoc = await PasswordResetToken.findOne({
-      tokenHash: hashedToken,
-      used: false,
-      expiresAt: { $gt: new Date() },
-    });
+    const tokenDoc = await PasswordResetToken.findOneAndUpdate(
+      {
+        tokenHash: hashedToken,
+        used: false,
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { used: true } },
+      { returnDocument: 'before' }
+    );
 
     if (!tokenDoc) {
       return NextResponse.json(
@@ -40,17 +44,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User account not found' }, { status: 404 });
     }
 
-    // Update password
+    // Update password using existing bcrypt hashing implementation
     user.passwordHash = await hashPassword(newPassword);
     await user.save();
 
-    // Mark reset token as used
-    tokenDoc.used = true;
-    await tokenDoc.save();
+    // Ensure any other unused reset tokens for this user are also invalidated
+    await PasswordResetToken.updateMany({ userId: user._id, used: false }, { used: true });
 
     return NextResponse.json({ message: 'Password reset successfully. You can now log in with your new password.' });
-  } catch (error: any) {
-    console.error('Reset password error:', error);
+  } catch (error) {
+    const safeMsg = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Reset password error:', safeMsg);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
