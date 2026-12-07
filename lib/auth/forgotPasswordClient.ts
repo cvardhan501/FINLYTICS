@@ -1,6 +1,11 @@
 export type ForgotPasswordStatus = 'idle' | 'loading' | 'success' | 'error';
 
-export type ForgotPasswordErrorType = 'validation' | 'rate_limit' | 'server' | 'network';
+export type ForgotPasswordErrorType =
+  | 'validation'
+  | 'not_found'
+  | 'rate_limit'
+  | 'server'
+  | 'network';
 
 export interface ForgotPasswordRequestOutcome {
   status: 'success' | 'error';
@@ -10,20 +15,40 @@ export interface ForgotPasswordRequestOutcome {
   errorType?: ForgotPasswordErrorType;
 }
 
-export const GENERIC_FORGOT_PASSWORD_MESSAGE =
-  'If an account exists with this email address, you will receive a password reset link shortly.';
+export const VALIDATION_ERROR_MESSAGE = 'Please enter a valid email address.';
+export const EMAIL_NOT_FOUND_MESSAGE = 'Email not found. Please enter valid registered details.';
+export const RESET_EMAIL_SENT_MESSAGE = 'Password reset link sent successfully!';
+export const SEND_EMAIL_FAILED_MESSAGE = 'Failed to send password reset email. Please try again later.';
+
+const CLIENT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
+export function validateAndNormalizeEmail(rawEmail: string):
+  | { valid: true; email: string }
+  | { valid: false; error: string } {
+  const normalized = rawEmail.trim().toLowerCase();
+  if (!normalized || !CLIENT_EMAIL_PATTERN.test(normalized)) {
+    return {
+      valid: false,
+      error: VALIDATION_ERROR_MESSAGE,
+    };
+  }
+  return {
+    valid: true,
+    email: normalized,
+  };
+}
+
 export async function submitForgotPasswordRequest(
-  email: string,
+  rawEmail: string,
   fetchImpl: FetchLike = fetch
 ): Promise<ForgotPasswordRequestOutcome> {
-  const trimmedEmail = email.trim();
-  if (!trimmedEmail) {
+  const validated = validateAndNormalizeEmail(rawEmail);
+  if (!validated.valid) {
     return {
       status: 'error',
-      message: 'Please enter a valid email address.',
+      message: validated.error,
       canRetry: true,
       errorType: 'validation',
     };
@@ -34,12 +59,12 @@ export async function submitForgotPasswordRequest(
     res = await fetchImpl('/api/auth/forgot-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: trimmedEmail }),
+      body: JSON.stringify({ email: validated.email }),
     });
   } catch {
     return {
       status: 'error',
-      message: 'Network error. Unable to reach the server. Please check your connection and try again.',
+      message: SEND_EMAIL_FAILED_MESSAGE,
       canRetry: true,
       errorType: 'network',
     };
@@ -47,6 +72,7 @@ export async function submitForgotPasswordRequest(
 
   const data = (await res.json().catch(() => null)) as {
     success?: boolean;
+    code?: string;
     message?: string;
     error?: string;
   } | null;
@@ -57,9 +83,29 @@ export async function submitForgotPasswordRequest(
       message:
         typeof data.message === 'string' && data.message.trim().length > 0
           ? data.message
-          : GENERIC_FORGOT_PASSWORD_MESSAGE,
+          : RESET_EMAIL_SENT_MESSAGE,
       canRetry: false,
       httpStatus: res.status,
+    };
+  }
+
+  if (res.status === 404 || data?.code === 'ACCOUNT_NOT_FOUND') {
+    return {
+      status: 'error',
+      message: data?.error || EMAIL_NOT_FOUND_MESSAGE,
+      canRetry: true,
+      httpStatus: res.status,
+      errorType: 'not_found',
+    };
+  }
+
+  if (res.status === 400 || data?.code === 'INVALID_EMAIL') {
+    return {
+      status: 'error',
+      message: data?.error || VALIDATION_ERROR_MESSAGE,
+      canRetry: true,
+      httpStatus: res.status,
+      errorType: 'validation',
     };
   }
 
@@ -68,30 +114,18 @@ export async function submitForgotPasswordRequest(
       status: 'error',
       message:
         data?.error ||
-        'Too many password reset requests. Please wait a few minutes and try again.',
+        'Too many password reset requests. Please try again later.',
       canRetry: true,
       httpStatus: res.status,
       errorType: 'rate_limit',
     };
   }
 
-  if (res.status >= 500) {
-    return {
-      status: 'error',
-      message:
-        data?.error ||
-        'Server error while sending the password reset email. Please try again.',
-      canRetry: true,
-      httpStatus: res.status,
-      errorType: 'server',
-    };
-  }
-
   return {
     status: 'error',
-    message: data?.error || 'Failed to send password reset email. Please try again.',
+    message: data?.error || SEND_EMAIL_FAILED_MESSAGE,
     canRetry: true,
     httpStatus: res.status,
-    errorType: 'validation',
+    errorType: 'server',
   };
 }

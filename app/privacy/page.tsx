@@ -183,8 +183,8 @@ export default function PrivacyPolicyPage() {
             created for the same account, or if email sending fails.
           </li>
           <li>
-            Rate limiting (by IP address and email address) and a generic API response are applied
-            for both registered and unregistered addresses to prevent account enumeration.
+            Rate limiting (by IP address and email address) is enforced on password-reset requests,
+            and reset tokens are generated only for registered accounts.
           </li>
           <li>
             Password-reset emails are sent server-side through the{' '}

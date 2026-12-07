@@ -6,7 +6,10 @@ async function testAuthUiUpdates() {
 
   const loginCode = fs.readFileSync(path.resolve(process.cwd(), 'app/auth/login/page.tsx'), 'utf8');
   const forgotCode = fs.readFileSync(path.resolve(process.cwd(), 'app/auth/forgot-password/page.tsx'), 'utf8');
-  const forgotApiCode = fs.readFileSync(path.resolve(process.cwd(), 'app/api/auth/forgot-password/route.ts'), 'utf8');
+  const forgotApiCode = fs.readFileSync(
+    path.resolve(process.cwd(), 'lib/auth/forgotPasswordServer.ts'),
+    'utf8'
+  );
   const registerCode = fs.readFileSync(path.resolve(process.cwd(), 'app/auth/register/page.tsx'), 'utf8');
 
   // Test 1: Show password toggle in login & register
@@ -18,13 +21,13 @@ async function testAuthUiUpdates() {
   console.assert(!loginCode.includes('Restore Previous Account'), 'Restore Previous Account link still present in login page');
   console.log('✓ Test 2 Passed: Restore Previous Account link completely removed from login section.');
 
-  // Test 3: Anti-enumeration generic 200 response in forgot password API
-  console.assert(!forgotApiCode.includes('status: 404'), 'Forgot password API must not return 404 to prevent email enumeration');
+  // Test 3: Explicit account-not-found 404 response in forgot password backend
+  console.assert(forgotApiCode.includes('status: 404'), 'Missing 404 status in forgot password API');
   console.assert(
-    forgotApiCode.includes('If an account exists with this email address, you will receive a password reset link shortly.'),
-    'Missing generic anti-enumeration response message in forgot password API'
+    forgotApiCode.includes('Email not found. Please enter valid registered details.'),
+    'Missing explicit 404 error message in forgot password API'
   );
-  console.log('✓ Test 3 Passed: Forgot password API returns generic 200 response to prevent email enumeration.');
+  console.log('✓ Test 3 Passed: Forgot password API returns HTTP 404 for unregistered email addresses.');
 
   // Test 4: Single-play animated tick badge in forgot password UI (strictly after HTTP 200)
   console.assert(forgotCode.includes('CheckCircle2'), 'Missing CheckCircle2 checkmark in forgot password page');
