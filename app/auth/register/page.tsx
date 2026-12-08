@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { User, Mail, Lock, Globe, ArrowRight, Eye, EyeOff } from 'lucide-react';
-import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -181,7 +181,7 @@ export default function RegisterPage() {
           </Link>
         </div>
       </div>
-      <LegalFooterLinks className="mt-6" />
+      <SiteFooter className="mt-8 bg-transparent border-t-0" />
     </div>
   );
 }

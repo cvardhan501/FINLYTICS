@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { AddTransactionModal } from '@/components/transactions/AddTransactionModal';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -392,6 +393,7 @@ export default function SavingsGoalsPage() {
               })
             )}
           </div>
+          <SiteFooter />
         </main>
       </div>
 

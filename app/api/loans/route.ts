@@ -2,14 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db/connect';
 import { Loan } from '@/models/Loan';
 import { LoanPayment } from '@/models/LoanPayment';
+import { Person } from '@/models/Person';
 import { getAuthenticatedUser } from '@/lib/auth/jwt';
 import { loanSchema } from '@/schemas';
 import {
   addDurationToDate,
+  calculateLoanPayoffAtDate,
   calculateLoanScheduleAndBalances,
   computeInitialNextDueDate,
   convertDurationToMonthsApprox,
   roundMoney,
+  toUtcDayMs,
 } from '@/lib/finance/loanCalculations';
 import { isDuplicateKeyError } from '@/lib/finance/idempotency';
 
@@ -35,12 +38,24 @@ export async function GET(req: NextRequest) {
 
       const loansList = await Loan.find(query).sort({ createdAt: -1, dueDate: 1 }).lean();
       const loanIds = loansList.map((l) => l._id);
-      const allPayments = await LoanPayment.find({
-        loanId: { $in: loanIds },
-        userId,
-      })
-        .sort({ paymentDate: -1, createdAt: -1 })
-        .lean();
+      const [allPayments, peopleList] = await Promise.all([
+        LoanPayment.find({
+          loanId: { $in: loanIds },
+          userId,
+        })
+          .sort({ paymentDate: -1, createdAt: -1 })
+          .lean(),
+        Person.find({ userId }).lean(),
+      ]);
+
+      const phoneByPersonId = new Map<string, string>();
+      const phoneByName = new Map<string, string>();
+      for (const person of peopleList) {
+        if (person.phone?.trim()) {
+          phoneByPersonId.set(person._id.toString(), person.phone.trim());
+          phoneByName.set(person.name.trim().toLowerCase(), person.phone.trim());
+        }
+      }
 
       const paymentsByLoanId = new Map<string, typeof allPayments>();
       for (const p of allPayments) {
@@ -55,9 +70,22 @@ export async function GET(req: NextRequest) {
       const populatedLoans = loansList.map((l) => {
         const loanPayments = paymentsByLoanId.get(l._id.toString()) || [];
         const computed = calculateLoanScheduleAndBalances(l, loanPayments, now);
+        const payoffDate =
+          l.status === 'paid' && l.settledAt
+            ? new Date(l.settledAt)
+            : toUtcDayMs(now) < toUtcDayMs(l.startDate || now)
+              ? new Date(l.startDate || now)
+              : now;
+        const payoffNow = calculateLoanPayoffAtDate(l, loanPayments, payoffDate);
+        const resolvedPhone =
+          l.borrowerPhone?.trim() ||
+          (l.personId ? phoneByPersonId.get(l.personId.toString()) : undefined) ||
+          phoneByName.get(l.personName.trim().toLowerCase()) ||
+          '';
 
         return {
           ...l,
+          borrowerPhone: resolvedPhone,
           id: l._id.toString(),
           status: computed.status,
           displayStatus: computed.displayStatus,
@@ -85,6 +113,11 @@ export async function GET(req: NextRequest) {
           totalInterestExpected: computed.totalInterestExpected,
           interestAccruedToDate: computed.interestAccruedToDate,
           advanceInterestCreditToDate: computed.advanceInterestCreditToDate,
+          payoffAccruedInterest: payoffNow.interestAccruedUntilSettlement,
+          payoffRemainingPrincipal: payoffNow.remainingPrincipal,
+          payoffRemainingInterest: payoffNow.remainingInterest,
+          payoffAdvanceInterestCredit: payoffNow.advanceInterestCredit,
+          payoffTotalOutstanding: payoffNow.totalSettlementAmount,
           totalAmountDue: computed.totalExpectedRepayment,
           totalExpectedRepayment: computed.totalExpectedRepayment,
           principalPaid: computed.principalPaid,
@@ -110,33 +143,57 @@ export async function GET(req: NextRequest) {
             )
           : populatedLoans;
 
-      // Given Summary Math
+      // Given Summary Math (Principal Summary + Authoritative As-Of-Date Interest Summary)
       const givenLoans = populatedLoans.filter((l) => l.type === 'given');
       const totalGivenPrincipal = roundMoney(givenLoans.reduce((acc, l) => acc + l.principal, 0));
-      const totalGivenPaid = roundMoney(givenLoans.reduce((acc, l) => acc + l.totalPaid, 0));
       const totalGivenPrincipalPaid = roundMoney(givenLoans.reduce((acc, l) => acc + l.principalPaid, 0));
       const totalGivenInterestPaid = roundMoney(givenLoans.reduce((acc, l) => acc + l.interestPaid, 0));
+      const totalGivenPaid = roundMoney(totalGivenPrincipalPaid + totalGivenInterestPaid);
       const totalGivenRemainingPrincipal = roundMoney(
-        givenLoans.reduce((acc, l) => acc + l.remainingPrincipal, 0)
+        givenLoans.reduce((acc, l) => acc + l.payoffRemainingPrincipal, 0)
+      );
+      const totalGivenInterestAccrued = roundMoney(
+        givenLoans.reduce((acc, l) => acc + l.payoffAccruedInterest, 0)
       );
       const totalGivenRemainingInterest = roundMoney(
-        givenLoans.reduce((acc, l) => acc + l.remainingInterest, 0)
+        givenLoans.reduce((acc, l) => acc + l.payoffRemainingInterest, 0)
+      );
+      const totalGivenAdvanceCredit = roundMoney(
+        givenLoans.reduce((acc, l) => acc + l.payoffAdvanceInterestCredit, 0)
       );
       const totalGivenRemaining = roundMoney(
-        givenLoans.reduce((acc, l) => acc + l.remainingAmount, 0)
+        givenLoans.reduce((acc, l) => acc + l.payoffTotalOutstanding, 0)
       );
       const interestToReceive = roundMoney(
         givenLoans.reduce((acc, l) => acc + l.totalInterestExpected, 0)
       );
 
-      // Borrowed Summary Math
+      // Borrowed Summary Math (Principal Summary + Authoritative As-Of-Date Interest Summary)
       const borrowedLoans = populatedLoans.filter((l) => l.type === 'borrowed');
       const totalBorrowedPrincipal = roundMoney(
         borrowedLoans.reduce((acc, l) => acc + l.principal, 0)
       );
-      const totalBorrowedPaid = roundMoney(borrowedLoans.reduce((acc, l) => acc + l.totalPaid, 0));
+      const totalBorrowedPrincipalPaid = roundMoney(
+        borrowedLoans.reduce((acc, l) => acc + l.principalPaid, 0)
+      );
+      const totalBorrowedInterestPaid = roundMoney(
+        borrowedLoans.reduce((acc, l) => acc + l.interestPaid, 0)
+      );
+      const totalBorrowedPaid = roundMoney(totalBorrowedPrincipalPaid + totalBorrowedInterestPaid);
+      const totalBorrowedRemainingPrincipal = roundMoney(
+        borrowedLoans.reduce((acc, l) => acc + l.payoffRemainingPrincipal, 0)
+      );
+      const totalBorrowedInterestAccrued = roundMoney(
+        borrowedLoans.reduce((acc, l) => acc + l.payoffAccruedInterest, 0)
+      );
+      const totalBorrowedRemainingInterest = roundMoney(
+        borrowedLoans.reduce((acc, l) => acc + l.payoffRemainingInterest, 0)
+      );
+      const totalBorrowedAdvanceCredit = roundMoney(
+        borrowedLoans.reduce((acc, l) => acc + l.payoffAdvanceInterestCredit, 0)
+      );
       const totalBorrowedRemaining = roundMoney(
-        borrowedLoans.reduce((acc, l) => acc + l.remainingAmount, 0)
+        borrowedLoans.reduce((acc, l) => acc + l.payoffTotalOutstanding, 0)
       );
       const interestToPay = roundMoney(
         borrowedLoans.reduce((acc, l) => acc + l.totalInterestExpected, 0)
@@ -151,11 +208,19 @@ export async function GET(req: NextRequest) {
             totalGivenPrincipalPaid,
             totalGivenInterestPaid,
             totalGivenRemainingPrincipal,
+            totalGivenInterestAccrued,
             totalGivenRemainingInterest,
+            totalGivenAdvanceCredit,
             totalGivenRemaining,
             interestToReceive,
             totalBorrowed: totalBorrowedPrincipal,
             totalBorrowedPaid,
+            totalBorrowedPrincipalPaid,
+            totalBorrowedInterestPaid,
+            totalBorrowedRemainingPrincipal,
+            totalBorrowedInterestAccrued,
+            totalBorrowedRemainingInterest,
+            totalBorrowedAdvanceCredit,
             totalBorrowedRemaining,
             interestToPay,
             netPosition: roundMoney(totalGivenRemaining - totalBorrowedRemaining),
@@ -177,11 +242,19 @@ export async function GET(req: NextRequest) {
         totalGivenPrincipalPaid: 0,
         totalGivenInterestPaid: 0,
         totalGivenRemainingPrincipal: 0,
+        totalGivenInterestAccrued: 0,
         totalGivenRemainingInterest: 0,
+        totalGivenAdvanceCredit: 0,
         totalGivenRemaining: 0,
         interestToReceive: 0,
         totalBorrowed: 0,
         totalBorrowedPaid: 0,
+        totalBorrowedPrincipalPaid: 0,
+        totalBorrowedInterestPaid: 0,
+        totalBorrowedRemainingPrincipal: 0,
+        totalBorrowedInterestAccrued: 0,
+        totalBorrowedRemainingInterest: 0,
+        totalBorrowedAdvanceCredit: 0,
         totalBorrowedRemaining: 0,
         interestToPay: 0,
         netPosition: 0,
@@ -271,9 +344,27 @@ export async function POST(req: NextRequest) {
         : `${normalizedRate}% ${interestFrequency}`;
 
     try {
+      const cleanedPhone = (loanData.borrowerPhone || '').trim();
+      let linkedPerson = await Person.findOne({
+        userId,
+        name: { $regex: `^${loanData.personName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+      });
+      if (!linkedPerson && cleanedPhone) {
+        linkedPerson = await Person.create({
+          userId,
+          name: loanData.personName,
+          phone: cleanedPhone,
+        });
+      } else if (linkedPerson && cleanedPhone && !linkedPerson.phone) {
+        linkedPerson.phone = cleanedPhone;
+        await linkedPerson.save();
+      }
+
       const newLoan = await Loan.create({
         userId,
         personName: loanData.personName,
+        ...(cleanedPhone ? { borrowerPhone: cleanedPhone } : linkedPerson?.phone ? { borrowerPhone: linkedPerson.phone } : {}),
+        ...(linkedPerson?._id ? { personId: linkedPerson._id } : {}),
         type: loanData.type,
         principal: roundMoney(loanData.principal),
         interestRate: normalizedRate,

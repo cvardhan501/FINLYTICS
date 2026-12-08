@@ -29,6 +29,7 @@ export interface ILoanActivity {
 export interface ILoan extends Document {
   userId: mongoose.Types.ObjectId;
   personName: string;
+  borrowerPhone?: string;
   personId?: mongoose.Types.ObjectId;
   type: LoanDirection; // 'given' = Money given to person, 'borrowed' = Money borrowed from person
   principal: number;
@@ -92,6 +93,7 @@ const LoanSchema: Schema<ILoan> = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     personName: { type: String, required: true, trim: true },
+    borrowerPhone: { type: String, default: '', trim: true },
     personId: { type: Schema.Types.ObjectId, ref: 'Person' },
     type: { type: String, enum: ['given', 'borrowed'], required: true },
     principal: { type: Number, required: true, min: 1 },

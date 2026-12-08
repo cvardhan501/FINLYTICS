@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { AddTransactionModal } from '@/components/transactions/AddTransactionModal';
 import { AnimatedMoney } from '@/components/common/AnimatedMoney';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -554,6 +555,7 @@ export default function HomePage() {
                 </div>
               )}
             </section>
+            <SiteFooter />
           </main>
         </div>
 

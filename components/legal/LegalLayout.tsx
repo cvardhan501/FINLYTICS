@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft } from 'lucide-react';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 
 interface LegalLayoutProps {
   title: string;
@@ -103,22 +104,7 @@ export function LegalLayout({
         </article>
       </main>
 
-      <footer className="border-t border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500 dark:text-slate-400">
-          <p>&copy; {new Date().getFullYear()} Finalytics. Personal Finance Management.</p>
-          <div className="flex items-center gap-4 font-medium">
-            <Link href="/privacy" className="hover:text-[#187A4E] dark:hover:text-emerald-400 transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="hover:text-[#187A4E] dark:hover:text-emerald-400 transition-colors">
-              Terms of Service
-            </Link>
-            <Link href="/auth/login" className="hover:text-[#187A4E] dark:hover:text-emerald-400 transition-colors">
-              Sign In
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter showSignInLink className="mt-0 rounded-none" />
     </div>
   );
 }

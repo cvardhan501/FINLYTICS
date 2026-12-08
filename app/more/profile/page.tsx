@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { AddTransactionModal } from '@/components/transactions/AddTransactionModal';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { User, Mail, Globe, Bell, Lock, LogOut, Check, Shield } from 'lucide-react';
@@ -206,6 +207,7 @@ export default function ProfilePage() {
               Update Password
             </button>
           </form>
+          <SiteFooter />
         </main>
       </div>
 

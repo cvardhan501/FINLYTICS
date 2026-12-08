@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Header } from '@/components/layout/Header';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { AddTransactionModal } from '@/components/transactions/AddTransactionModal';
 import { AddAssetModal } from '@/components/net-worth/AddAssetModal';
 import { AddLiabilityModal } from '@/components/net-worth/AddLiabilityModal';
@@ -403,6 +404,7 @@ export default function NetWorthPage() {
               </div>
             )}
           </div>
+          <SiteFooter />
         </main>
       </div>
 

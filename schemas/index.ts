@@ -46,6 +46,7 @@ export const budgetSchema = z.object({
 
 export const loanSchema = z.object({
   personName: z.string().trim().min(1, 'Person name is required'),
+  borrowerPhone: z.string().trim().max(30).optional().default(''),
   type: z.enum(['given', 'borrowed']),
   principal: z.number().positive('Principal amount must be greater than 0'),
   interestRate: z.number().min(0, 'Interest rate cannot be negative').default(0),

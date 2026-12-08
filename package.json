@@ -9,14 +9,17 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
+    "dejavu-fonts-ttf": "^2.37.3",
     "framer-motion": "^13.2.0",
     "googleapis": "^191.0.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.40.0",
     "mongoose": "^9.9.4",
     "next": "16.3.4",
+    "pdf-lib": "^1.17.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "recharts": "^3.10.1",

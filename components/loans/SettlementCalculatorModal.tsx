@@ -1,7 +1,16 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Calculator, CheckCircle2, Loader2, Sparkles, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Calculator,
+  CheckCircle2,
+  FileCheck2,
+  FileText,
+  Loader2,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { formatCurrency } from '@/lib/finance/calculations';
 import { LoanSettlementBreakdown, roundMoney, toUtcDayMs } from '@/lib/finance/loanCalculations';
 import type { LoanRecordDto } from './LoanFormModal';
@@ -12,6 +21,8 @@ interface SettlementCalculatorModalProps {
   onClose: () => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
+  onShareSettlementReceipt?: (loan: LoanRecordDto) => void;
+  onOpenStatement?: (loan: LoanRecordDto) => void;
 }
 
 function createSettlementRequestId(): string {
@@ -39,6 +50,8 @@ export function SettlementCalculatorModal(props: SettlementCalculatorModalProps)
       onClose={props.onClose}
       onSuccess={props.onSuccess}
       onError={props.onError}
+      onShareSettlementReceipt={props.onShareSettlementReceipt}
+      onOpenStatement={props.onOpenStatement}
     />
   );
 }
@@ -49,12 +62,16 @@ function SettlementCalculatorModalInner({
   onClose,
   onSuccess,
   onError,
+  onShareSettlementReceipt,
+  onOpenStatement,
 }: {
   loan: LoanRecordDto;
   currency?: string;
   onClose: () => void;
   onSuccess: (message: string) => void;
   onError: (message: string) => void;
+  onShareSettlementReceipt?: (loan: LoanRecordDto) => void;
+  onOpenStatement?: (loan: LoanRecordDto) => void;
 }) {
   const loanId = loan.id || loan._id || '';
   const startDateInput = new Date(loan.startDate).toISOString().split('T')[0];
@@ -72,6 +89,10 @@ function SettlementCalculatorModalInner({
   const [notes, setNotes] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [closureConfirmation, setClosureConfirmation] = useState<{
+    message: string;
+    isFullSettlement: boolean;
+  } | null>(null);
 
   const isSubmittingRef = useRef(false);
   const idempotencyKeyRef = useRef<string>(createSettlementRequestId());
@@ -197,11 +218,18 @@ function SettlementCalculatorModalInner({
       }
 
       idempotencyKeyRef.current = createSettlementRequestId();
-      onSuccess(
+      const successMessage =
         data?.message ||
-        `Settlement payment of ${formatCurrency(parsedAmountReceived, currency)} recorded!`
-      );
-      onClose();
+        `Settlement payment of ${formatCurrency(parsedAmountReceived, currency)} recorded!`;
+      onSuccess(successMessage);
+      if (data?.isFullSettlement) {
+        setClosureConfirmation({
+          message: successMessage,
+          isFullSettlement: true,
+        });
+      } else {
+        onClose();
+      }
     } catch {
       setSubmitError('Network error while recording settlement payment. Please try again.');
     } finally {
@@ -349,8 +377,67 @@ function SettlementCalculatorModalInner({
           </div>
         )}
 
+        {closureConfirmation && (
+          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-[#187A4E] dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="text-sm font-extrabold text-gray-900 dark:text-white">
+                  Loan Closed &amp; Marked Fully Paid
+                </h4>
+                <p className="text-xs text-emerald-800 dark:text-emerald-200 mt-0.5">
+                  {closureConfirmation.message}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {onShareSettlementReceipt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onShareSettlementReceipt({
+                      ...loan,
+                      status: 'paid',
+                      settledAt: new Date(`${settlementDate}T00:00:00.000Z`).toISOString(),
+                    });
+                  }}
+                  className="px-3.5 py-2 bg-[#187A4E] hover:bg-[#13633F] text-white font-bold rounded-lg flex items-center gap-1.5"
+                >
+                  <FileCheck2 className="w-4 h-4" />
+                  <span>Share Final Settlement Receipt</span>
+                </button>
+              )}
+              {onOpenStatement && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenStatement({
+                      ...loan,
+                      status: 'paid',
+                      settledAt: new Date(`${settlementDate}T00:00:00.000Z`).toISOString(),
+                    });
+                  }}
+                  className="px-3 py-2 bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-700 text-gray-800 dark:text-slate-200 font-bold rounded-lg flex items-center gap-1.5"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>Preview Statement</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 text-gray-700 dark:text-slate-300 font-bold rounded-lg ml-auto"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Payoff Breakdown Table */}
-        {!dateValidationError && breakdown && (
+        {!closureConfirmation && !dateValidationError && breakdown && (
           <div className="space-y-3">
             <div className="border border-gray-200 dark:border-slate-800 rounded-xl overflow-hidden">
               <table className="w-full text-left border-collapse">

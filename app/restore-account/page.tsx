@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 
 export default function RestoreAccountPage() {
   const router = useRouter();
@@ -434,6 +435,7 @@ export default function RestoreAccountPage() {
           </div>
         )}
       </div>
+      <SiteFooter className="mt-8 bg-transparent border-t-0" />
     </div>
   );
 }

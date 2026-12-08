@@ -1,8 +1,23 @@
 'use client';
 
 import React from 'react';
-import { Calculator, CalendarClock, CreditCard, History, Trash2, X } from 'lucide-react';
+import {
+  Calculator,
+  CalendarClock,
+  CreditCard,
+  Download,
+  FileCheck2,
+  FileText,
+  History,
+  Printer,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { formatCurrency } from '@/lib/finance/calculations';
+import { calculateLoanPayoffAtDate, toUtcDayMs } from '@/lib/finance/loanCalculations';
+import { downloadPdfDocument } from '@/lib/pdf/loanShareClient';
+import { LoanSummaryBreakdown } from './LoanSummaryBreakdown';
 import type { LoanRecordDto } from './LoanFormModal';
 
 interface LoanDetailModalProps {
@@ -12,6 +27,9 @@ interface LoanDetailModalProps {
   onRecordPayment: (loan: LoanRecordDto) => void;
   onExtendDueDate: (loan: LoanRecordDto) => void;
   onCalculateSettlement: (loan: LoanRecordDto) => void;
+  onOpenStatement: (loan: LoanRecordDto) => void;
+  onOpenPaymentReceipt: (loan: LoanRecordDto, paymentId: string) => void;
+  onOpenSettlementReceipt: (loan: LoanRecordDto) => void;
   onDeleteLoan: (loanId: string) => void;
 }
 
@@ -40,11 +58,61 @@ export function LoanDetailModal({
   onRecordPayment,
   onExtendDueDate,
   onCalculateSettlement,
+  onOpenStatement,
+  onOpenPaymentReceipt,
+  onOpenSettlementReceipt,
   onDeleteLoan,
 }: LoanDetailModalProps) {
   if (!loan) return null;
 
+  const loanId = loan.id || loan._id || '';
+  const isClosed = loan.status === 'paid' && Boolean(loan.settledAt);
   const isGiven = loan.type === 'given';
+  const now = new Date();
+  const payoffDate =
+    isClosed && loan.settledAt
+      ? new Date(loan.settledAt)
+      : toUtcDayMs(now) < toUtcDayMs(loan.startDate)
+        ? new Date(loan.startDate)
+        : now;
+  const summarySnapshot =
+    loan.payoffTotalOutstanding !== undefined &&
+    loan.payoffAccruedInterest !== undefined &&
+    loan.payoffRemainingPrincipal !== undefined &&
+    loan.payoffRemainingInterest !== undefined
+      ? {
+          originalPrincipal: loan.principal,
+          principalPaid: loan.principalPaid,
+          remainingPrincipal: loan.payoffRemainingPrincipal,
+          accruedInterest: loan.payoffAccruedInterest,
+          interestPaid: loan.interestPaid,
+          remainingInterest: loan.payoffRemainingInterest,
+          advanceInterestCredit: loan.payoffAdvanceInterestCredit ?? 0,
+          totalPaid: loan.totalPaid,
+          totalOutstanding: loan.payoffTotalOutstanding,
+        }
+      : (() => {
+          const snap = calculateLoanPayoffAtDate(
+            {
+              ...loan,
+              interestFrequency:
+                loan.interestFrequency === 'legacy' ? undefined : loan.interestFrequency,
+            },
+            loan.payments || [],
+            payoffDate
+          );
+          return {
+            originalPrincipal: snap.originalPrincipal,
+            principalPaid: snap.principalAlreadyReceived,
+            remainingPrincipal: snap.remainingPrincipal,
+            accruedInterest: snap.interestAccruedUntilSettlement,
+            interestPaid: snap.interestAlreadyReceived,
+            remainingInterest: snap.remainingInterest,
+            advanceInterestCredit: snap.advanceInterestCredit,
+            totalPaid: snap.totalAlreadyReceived,
+            totalOutstanding: snap.totalSettlementAmount,
+          };
+        })();
   const freqLabel =
     loan.interestFrequency === 'none'
       ? 'Without Interest'
@@ -91,14 +159,31 @@ export function LoanDetailModal({
           </div>
         </div>
 
-        {/* Normal Loan Summary (Agreed Schedule) */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-              Normal Loan Summary (Agreed Schedule)
-            </h4>
-            <span className="text-[11px] text-gray-500">
-              Full Expected Return:{' '}
+        {/* Principal Summary, Interest Summary & Total Summary */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+            <span>
+              Status:{' '}
+              <strong
+                className={
+                  loan.isOverdue
+                    ? 'text-red-600 dark:text-red-400'
+                    : loan.isDueSoon
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-[#187A4E] dark:text-emerald-400'
+                }
+              >
+                {loan.isOverdue
+                  ? `${loan.overdueDays} day(s) overdue`
+                  : loan.isDueSoon
+                  ? 'Due Soon'
+                  : isClosed
+                  ? 'Settled & Closed'
+                  : 'On Track'}
+              </strong>
+            </span>
+            <span>
+              Full Agreed Term Return:{' '}
               <strong className="text-gray-900 dark:text-white">
                 {formatCurrency(
                   loan.principal + (loan.baselineTotalInterest ?? loan.totalInterestExpected),
@@ -107,70 +192,22 @@ export function LoanDetailModal({
               </strong>
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-gray-50 dark:bg-slate-800 p-3.5 rounded-xl border border-gray-100 dark:border-slate-700">
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">Original Principal</span>
-              <span className="font-extrabold text-gray-900 dark:text-white">
-                {formatCurrency(loan.principal, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">
-                {loan.settledAt ? 'Settled Interest' : 'Full Agreed Interest'}
-              </span>
-              <span className="font-extrabold text-gray-900 dark:text-white">
-                {formatCurrency(loan.totalInterestExpected, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">
-                Principal {isGiven ? 'Received' : 'Paid'}
-              </span>
-              <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                {formatCurrency(loan.principalPaid, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">
-                Interest {isGiven ? 'Received' : 'Paid'}
-              </span>
-              <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                {formatCurrency(loan.interestPaid, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">Remaining Principal</span>
-              <span className="font-extrabold text-amber-600 dark:text-amber-400">
-                {formatCurrency(loan.remainingPrincipal, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">Remaining Interest</span>
-              <span className="font-extrabold text-amber-600 dark:text-amber-400">
-                {formatCurrency(loan.remainingInterest, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">Remaining Total</span>
-              <span className="font-extrabold text-red-600 dark:text-red-400">
-                {formatCurrency(loan.remainingAmount, currency)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 block uppercase">
-                {(loan.advanceInterestCreditToDate || 0) > 0 ? 'Advance Interest Credit' : 'Overdue Status'}
-              </span>
-              <span className="font-extrabold text-gray-900 dark:text-white">
-                {(loan.advanceInterestCreditToDate || 0) > 0
-                  ? formatCurrency(loan.advanceInterestCreditToDate || 0, currency)
-                  : loan.isOverdue
-                  ? `${loan.overdueDays} day(s) overdue`
-                  : loan.isDueSoon
-                  ? 'Due Soon'
-                  : 'On Track'}
-              </span>
-            </div>
-          </div>
+
+          <LoanSummaryBreakdown
+            direction={loan.type}
+            currency={currency}
+            compact
+            originalPrincipal={summarySnapshot.originalPrincipal}
+            principalReceived={summarySnapshot.principalPaid}
+            outstandingPrincipal={summarySnapshot.remainingPrincipal}
+            totalInterestExpected={summarySnapshot.accruedInterest}
+            interestReceived={summarySnapshot.interestPaid}
+            outstandingInterest={summarySnapshot.remainingInterest}
+            advanceInterestCredit={summarySnapshot.advanceInterestCredit}
+            totalAmountReceived={summarySnapshot.totalPaid}
+            totalOutstanding={summarySnapshot.totalOutstanding}
+            scheduledTermInterest={loan.totalInterestExpected}
+          />
         </div>
 
         {/* Dates Summary */}
@@ -208,34 +245,90 @@ export function LoanDetailModal({
         </div>
 
         {/* Action Bar */}
-        {loan.status !== 'paid' && (
-          <div className="flex flex-wrap gap-2">
+        <div className="space-y-2">
+          {loan.status !== 'paid' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onRecordPayment(loan)}
+                className="px-3 py-2 bg-[#187A4E] hover:bg-[#13633F] text-white font-bold rounded-lg flex items-center gap-1.5"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>Record Payment</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onCalculateSettlement(loan)}
+                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-[#187A4E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold rounded-lg flex items-center gap-1.5"
+              >
+                <Calculator className="w-3.5 h-3.5" />
+                <span>Calculate Settlement Amount</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onExtendDueDate(loan)}
+                className="px-3 py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold rounded-lg flex items-center gap-1.5"
+              >
+                <CalendarClock className="w-3.5 h-3.5" />
+                <span>Extend Due Date</span>
+              </button>
+            </div>
+          )}
+
+          {/* Shareable Statement, PDF, Print & Final Settlement Receipt Actions */}
+          <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
-              onClick={() => onRecordPayment(loan)}
-              className="px-3 py-2 bg-[#187A4E] hover:bg-[#13633F] text-white font-bold rounded-lg flex items-center gap-1.5"
+              onClick={() => onOpenStatement(loan)}
+              className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold rounded-lg flex items-center gap-1.5"
             >
-              <CreditCard className="w-3.5 h-3.5" />
-              <span>Record Payment</span>
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share Complete Loan Statement</span>
             </button>
             <button
               type="button"
-              onClick={() => onCalculateSettlement(loan)}
-              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-[#187A4E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold rounded-lg flex items-center gap-1.5"
+              onClick={() => onOpenStatement(loan)}
+              className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 font-bold rounded-lg flex items-center gap-1.5"
             >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>Calculate Settlement Amount</span>
+              <FileText className="w-3.5 h-3.5" />
+              <span>Preview Statement</span>
             </button>
             <button
               type="button"
-              onClick={() => onExtendDueDate(loan)}
-              className="px-3 py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold rounded-lg flex items-center gap-1.5"
+              onClick={() => {
+                if (!loanId) return;
+                downloadPdfDocument(
+                  `/api/loans/${loanId}/statement?format=pdf`,
+                  `Finalytics-Loan-Statement-${loanId.slice(-6).toUpperCase()}.pdf`
+                ).catch(() => {
+                  onOpenStatement(loan);
+                });
+              }}
+              className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 font-bold rounded-lg flex items-center gap-1.5"
             >
-              <CalendarClock className="w-3.5 h-3.5" />
-              <span>Extend Due Date</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
             </button>
+            <button
+              type="button"
+              onClick={() => onOpenStatement(loan)}
+              className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 font-bold rounded-lg flex items-center gap-1.5"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </button>
+            {isClosed && (
+              <button
+                type="button"
+                onClick={() => onOpenSettlementReceipt(loan)}
+                className="px-3 py-1.5 bg-[#187A4E] hover:bg-[#13633F] text-white font-bold rounded-lg flex items-center gap-1.5"
+              >
+                <FileCheck2 className="w-3.5 h-3.5" />
+                <span>Share Final Settlement Receipt</span>
+              </button>
+            )}
           </div>
-        )}
+        </div>
 
         {/* Chronological Loan History */}
         <div className="space-y-2.5 pt-1">
@@ -307,14 +400,28 @@ export function LoanDetailModal({
                     <p className="text-[10px] text-gray-400">{formatDateTime(entry.recordedAt)}</p>
                   </div>
 
-                  {typeof entry.outstandingAfter === 'number' && (
-                    <div className="text-right shrink-0">
-                      <span className="text-[10px] text-gray-400 block">Outstanding After</span>
-                      <span className="font-bold text-gray-900 dark:text-white">
-                        {formatCurrency(entry.outstandingAfter, currency)}
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    {typeof entry.outstandingAfter === 'number' && (
+                      <div className="text-right">
+                        <span className="text-[10px] text-gray-400 block">Outstanding After</span>
+                        <span className="font-bold text-gray-900 dark:text-white">
+                          {formatCurrency(entry.outstandingAfter, currency)}
+                        </span>
+                      </div>
+                    )}
+                    {(entry.type === 'payment_received' || entry.type === 'loan_settled') &&
+                      entry.id && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPaymentReceipt(loan, entry.id)}
+                          className="px-2 py-1 text-[10px] font-bold text-[#187A4E] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 rounded-md flex items-center gap-1"
+                          title="Preview & Share Individual Payment Receipt"
+                        >
+                          <Share2 className="w-3 h-3" />
+                          <span>Share Receipt</span>
+                        </button>
+                      )}
+                  </div>
                 </div>
               ))}
             </div>

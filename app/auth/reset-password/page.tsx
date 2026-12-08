@@ -4,6 +4,7 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Lock, Check, Eye, EyeOff } from 'lucide-react';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -108,6 +109,7 @@ export default function ResetPasswordPage() {
       <Suspense fallback={<div className="text-xs text-gray-400">Loading reset form...</div>}>
         <ResetPasswordForm />
       </Suspense>
+      <SiteFooter className="mt-8 bg-transparent border-t-0" />
     </div>
   );
 }

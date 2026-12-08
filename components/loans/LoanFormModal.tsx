@@ -15,6 +15,7 @@ export interface LoanRecordDto {
   id: string;
   _id?: string;
   personName: string;
+  borrowerPhone?: string;
   type: 'given' | 'borrowed';
   principal: number;
   interestRate: number;
@@ -48,6 +49,11 @@ export interface LoanRecordDto {
   totalInterestExpected: number;
   interestAccruedToDate: number;
   advanceInterestCreditToDate?: number;
+  payoffAccruedInterest?: number;
+  payoffRemainingPrincipal?: number;
+  payoffRemainingInterest?: number;
+  payoffAdvanceInterestCredit?: number;
+  payoffTotalOutstanding?: number;
   totalExpectedRepayment: number;
   principalPaid: number;
   interestPaid: number;
@@ -128,6 +134,7 @@ function LoanFormModalInner({
 }: LoanFormModalProps) {
   const [loanType, setLoanType] = useState<'given' | 'borrowed'>(initialType);
   const [personName, setPersonName] = useState('');
+  const [borrowerPhone, setBorrowerPhone] = useState('');
   const [principal, setPrincipal] = useState('');
   const [interestFrequency, setInterestFrequency] = useState<LoanInterestFrequency>('none');
   const [interestRate, setInterestRate] = useState('0');
@@ -233,6 +240,7 @@ function LoanFormModalInner({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           personName: personName.trim(),
+          borrowerPhone: borrowerPhone.trim(),
           type: loanType,
           principal: parsedPrincipal,
           interestRate: parsedRate,
@@ -314,32 +322,46 @@ function LoanFormModalInner({
 
             <div>
               <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">
-                Loan Direction
+                WhatsApp / Phone (Optional)
               </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setLoanType('given')}
-                  className={`py-2 px-2 rounded-lg text-[11px] font-bold border transition-colors ${loanType === 'given'
-                      ? 'bg-[#187A4E] text-white border-[#187A4E]'
-                      : 'bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
-                    }`}
-                >
-                  Money Given (You Lent)
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setLoanType('borrowed')}
-                  className={`py-2 px-2 rounded-lg text-[11px] font-bold border transition-colors ${loanType === 'borrowed'
-                      ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900'
-                      : 'bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
-                    }`}
-                >
-                  Money Borrowed (You Took)
-                </button>
-              </div>
+              <input
+                type="tel"
+                placeholder="e.g. 9876543210"
+                value={borrowerPhone}
+                onChange={(e) => setBorrowerPhone(e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-xs text-gray-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-gray-700 dark:text-slate-300 mb-1">
+              Loan Direction
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setLoanType('given')}
+                className={`py-2 px-2 rounded-lg text-[11px] font-bold border transition-colors ${loanType === 'given'
+                    ? 'bg-[#187A4E] text-white border-[#187A4E]'
+                    : 'bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                  }`}
+              >
+                Money Given (You Lent)
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setLoanType('borrowed')}
+                className={`py-2 px-2 rounded-lg text-[11px] font-bold border transition-colors ${loanType === 'borrowed'
+                    ? 'bg-slate-800 text-white border-slate-800 dark:bg-slate-200 dark:text-slate-900'
+                    : 'bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                  }`}
+              >
+                Money Borrowed (You Took)
+              </button>
             </div>
           </div>
 

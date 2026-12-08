@@ -27,6 +27,7 @@ export interface LoanInputLike {
   _id?: { toString: () => string } | string;
   id?: string;
   personName: string;
+  borrowerPhone?: string;
   type: 'given' | 'borrowed';
   principal: number;
   interestRate?: number;
@@ -780,11 +781,20 @@ export function calculateLoanPayoffAtDate(
 
   const terms = parseLoanTerms(loan, targetDate);
   const startDayMs = toUtcDayMs(terms.start);
-  const settlementDayMs = toUtcDayMs(targetDate);
+  const requestedDayMs = toUtcDayMs(targetDate);
 
-  if (settlementDayMs < startDayMs) {
+  if (requestedDayMs < startDayMs) {
     throw new Error('Settlement date cannot be before the loan start date.');
   }
+
+  // Once a loan is formally settled and closed, interest stops accruing after settledAt
+  const settledDayMs =
+    loan.settledAt && loan.status === 'paid' ? toUtcDayMs(loan.settledAt) : null;
+  const effectiveTargetDate =
+    settledDayMs !== null && requestedDayMs > settledDayMs
+      ? new Date(loan.settledAt as Date | string)
+      : targetDate;
+  const settlementDayMs = toUtcDayMs(effectiveTargetDate);
 
   const resolvedPayments = resolveChronologicalPayments(terms, payments);
   const paymentsUpToSettlement = resolvedPayments.filter((rp) => rp.dayMs <= settlementDayMs);
@@ -817,7 +827,7 @@ export function calculateLoanPayoffAtDate(
       dayMs: rp.dayMs,
       principalPaid: rp.principalPaid,
     })),
-    targetDate,
+    targetDate: effectiveTargetDate,
   });
 
   const principalAlreadyReceived = roundMoney(
@@ -851,6 +861,9 @@ export function calculateLoanPayoffAtDate(
   );
   const totalSettlementAmount = rawPayoff > 0 ? rawPayoff : 0;
   const overpaymentCredit = rawPayoff < 0 ? roundMoney(Math.abs(rawPayoff)) : 0;
+  const isClosedSettlement = settledDayMs !== null && rawPayoff <= 0.01;
+  const finalRemainingPrincipal = isClosedSettlement ? 0 : remainingPrincipal;
+  const finalRemainingInterest = isClosedSettlement ? 0 : remainingInterest;
   const elapsedWeeks = Number((accrual.elapsedDays / 7).toFixed(4));
   const agreedPeriodInterest =
     terms.resolvedFrequency === 'weekly' || terms.resolvedFrequency === 'monthly'
@@ -906,13 +919,33 @@ export function calculateLoanPayoffAtDate(
     advanceInterestCredit,
     overpaymentCredit,
     totalAlreadyReceived,
-    remainingPrincipal,
-    remainingInterest,
+    remainingPrincipal: finalRemainingPrincipal,
+    remainingInterest: finalRemainingInterest,
     totalSettlementAmount,
     isAlreadyPaid,
     isPastDueDate,
     previousPaymentsCount: paymentsUpToSettlement.length,
   };
+}
+
+export interface ResolvedChronologicalPayment {
+  payment: LoanPaymentInputLike;
+  principalPaid: number;
+  interestPaid: number;
+  dateMs: number;
+  dayMs: number;
+}
+
+/**
+ * Sorts and resolves chronological payment principal/interest allocations using the loan engine rules.
+ */
+export function sortAndResolveChronologicalPayments(
+  loan: LoanInputLike,
+  payments: LoanPaymentInputLike[],
+  referenceDate: Date = new Date()
+): ResolvedChronologicalPayment[] {
+  const terms = parseLoanTerms(loan, referenceDate);
+  return resolveChronologicalPayments(terms, payments);
 }
 
 /**

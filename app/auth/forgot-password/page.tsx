@@ -8,7 +8,7 @@ import {
   submitForgotPasswordRequest,
   validateAndNormalizeEmail,
 } from '@/lib/auth/forgotPasswordClient';
-import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { Toast, ToastState } from '@/components/common/Toast';
 
 export default function ForgotPasswordPage() {
@@ -198,7 +198,7 @@ export default function ForgotPasswordPage() {
           </form>
         )}
       </div>
-      <LegalFooterLinks className="mt-6" />
+      <SiteFooter className="mt-8 bg-transparent border-t-0" />
     </div>
   );
 }

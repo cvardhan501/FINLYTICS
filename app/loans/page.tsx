@@ -4,14 +4,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Header } from '@/components/layout/Header';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { DesktopSidebar } from '@/components/layout/DesktopSidebar';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { InterestCalculatorModal } from '@/components/loans/InterestCalculatorModal';
 import { LoanFormModal, LoanRecordDto } from '@/components/loans/LoanFormModal';
 import { RecordPaymentModal } from '@/components/loans/RecordPaymentModal';
 import { ExtendDueDateModal } from '@/components/loans/ExtendDueDateModal';
 import { SettlementCalculatorModal } from '@/components/loans/SettlementCalculatorModal';
 import { LoanDetailModal } from '@/components/loans/LoanDetailModal';
+import { LoanDocumentModal, LoanDocumentTarget } from '@/components/loans/LoanDocumentModal';
+import { LoanSummaryBreakdown } from '@/components/loans/LoanSummaryBreakdown';
 import { AddTransactionModal } from '@/components/transactions/AddTransactionModal';
-import { AnimatedMoney } from '@/components/common/AnimatedMoney';
 import { Toast, ToastState } from '@/components/common/Toast';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -45,11 +47,19 @@ interface LoanSummaryDto {
   totalGivenPrincipalPaid: number;
   totalGivenInterestPaid: number;
   totalGivenRemainingPrincipal: number;
+  totalGivenInterestAccrued?: number;
   totalGivenRemainingInterest: number;
+  totalGivenAdvanceCredit?: number;
   totalGivenRemaining: number;
   interestToReceive: number;
   totalBorrowed: number;
   totalBorrowedPaid: number;
+  totalBorrowedPrincipalPaid?: number;
+  totalBorrowedInterestPaid?: number;
+  totalBorrowedRemainingPrincipal?: number;
+  totalBorrowedInterestAccrued?: number;
+  totalBorrowedRemainingInterest?: number;
+  totalBorrowedAdvanceCredit?: number;
   totalBorrowedRemaining: number;
   interestToPay: number;
 }
@@ -70,11 +80,19 @@ export default function LoansPage() {
     totalGivenPrincipalPaid: 0,
     totalGivenInterestPaid: 0,
     totalGivenRemainingPrincipal: 0,
+    totalGivenInterestAccrued: 0,
     totalGivenRemainingInterest: 0,
+    totalGivenAdvanceCredit: 0,
     totalGivenRemaining: 0,
     interestToReceive: 0,
     totalBorrowed: 0,
     totalBorrowedPaid: 0,
+    totalBorrowedPrincipalPaid: 0,
+    totalBorrowedInterestPaid: 0,
+    totalBorrowedRemainingPrincipal: 0,
+    totalBorrowedInterestAccrued: 0,
+    totalBorrowedRemainingInterest: 0,
+    totalBorrowedAdvanceCredit: 0,
     totalBorrowedRemaining: 0,
     interestToPay: 0,
   });
@@ -85,6 +103,7 @@ export default function LoansPage() {
   const [extendLoan, setExtendLoan] = useState<LoanRecordDto | null>(null);
   const [settlementLoan, setSettlementLoan] = useState<LoanRecordDto | null>(null);
   const [selectedLoan, setSelectedLoan] = useState<LoanRecordDto | null>(null);
+  const [documentTarget, setDocumentTarget] = useState<LoanDocumentTarget | null>(null);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastSeqRef = useRef(0);
@@ -312,101 +331,42 @@ export default function LoansPage() {
             </button>
           </div>
 
-          {/* Money Given Summary Dashboard */}
+          {/* Money Given Summary Sections */}
           {activeTab === 'given' && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Original Principal
-                </span>
-                <p className="text-base font-extrabold text-gray-900 dark:text-white mt-1">
-                  <AnimatedMoney value={summary.totalGiven || 0} currency={user?.currency} />
-                </p>
-                <span className="text-[10px] text-gray-500">
-                  Interest Exp: {formatCurrency(summary.interestToReceive || 0, user?.currency)}
-                </span>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Principal Received
-                </span>
-                <p className="text-base font-extrabold text-[#187A4E] dark:text-emerald-400 mt-1">
-                  <AnimatedMoney
-                    value={summary.totalGivenPrincipalPaid || 0}
-                    currency={user?.currency}
-                  />
-                </p>
-                <span className="text-[10px] text-gray-500">
-                  Interest Rec: {formatCurrency(summary.totalGivenInterestPaid || 0, user?.currency)}
-                </span>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Remaining Principal
-                </span>
-                <p className="text-base font-extrabold text-amber-600 dark:text-amber-400 mt-1">
-                  <AnimatedMoney
-                    value={summary.totalGivenRemainingPrincipal || 0}
-                    currency={user?.currency}
-                  />
-                </p>
-                <span className="text-[10px] text-gray-500">
-                  Rem. Interest: {formatCurrency(summary.totalGivenRemainingInterest || 0, user?.currency)}
-                </span>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Total Outstanding
-                </span>
-                <p className="text-base font-extrabold text-red-600 dark:text-red-400 mt-1">
-                  <AnimatedMoney
-                    value={summary.totalGivenRemaining || 0}
-                    currency={user?.currency}
-                  />
-                </p>
-                <span className="text-[10px] text-gray-500">
-                  Total Rec: {formatCurrency(summary.totalGivenPaid || 0, user?.currency)}
-                </span>
-              </div>
-            </div>
+            <LoanSummaryBreakdown
+              direction="given"
+              currency={user?.currency}
+              animated
+              originalPrincipal={summary.totalGiven || 0}
+              principalReceived={summary.totalGivenPrincipalPaid || 0}
+              outstandingPrincipal={summary.totalGivenRemainingPrincipal || 0}
+              totalInterestExpected={summary.totalGivenInterestAccrued ?? summary.interestToReceive ?? 0}
+              interestReceived={summary.totalGivenInterestPaid || 0}
+              outstandingInterest={summary.totalGivenRemainingInterest || 0}
+              advanceInterestCredit={summary.totalGivenAdvanceCredit || 0}
+              totalAmountReceived={summary.totalGivenPaid || 0}
+              totalOutstanding={summary.totalGivenRemaining || 0}
+              scheduledTermInterest={summary.interestToReceive || 0}
+            />
           )}
 
-          {/* Money Borrowed Summary Cards */}
+          {/* Money Borrowed Summary Sections */}
           {activeTab === 'borrowed' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Total Borrowed
-                </span>
-                <p className="text-lg font-extrabold text-gray-900 dark:text-white mt-1">
-                  <AnimatedMoney value={summary.totalBorrowed || 0} currency={user?.currency} />
-                </p>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Total Paid
-                </span>
-                <p className="text-lg font-extrabold text-[#187A4E] dark:text-emerald-400 mt-1">
-                  <AnimatedMoney value={summary.totalBorrowedPaid || 0} currency={user?.currency} />
-                </p>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-800 shadow-xs">
-                <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">
-                  Remaining Outstanding
-                </span>
-                <p className="text-lg font-extrabold text-red-600 dark:text-red-400 mt-1">
-                  <AnimatedMoney
-                    value={summary.totalBorrowedRemaining || 0}
-                    currency={user?.currency}
-                  />
-                </p>
-              </div>
-            </div>
+            <LoanSummaryBreakdown
+              direction="borrowed"
+              currency={user?.currency}
+              animated
+              originalPrincipal={summary.totalBorrowed || 0}
+              principalReceived={summary.totalBorrowedPrincipalPaid || 0}
+              outstandingPrincipal={summary.totalBorrowedRemainingPrincipal ?? summary.totalBorrowed ?? 0}
+              totalInterestExpected={summary.totalBorrowedInterestAccrued ?? summary.interestToPay ?? 0}
+              interestReceived={summary.totalBorrowedInterestPaid || 0}
+              outstandingInterest={summary.totalBorrowedRemainingInterest || 0}
+              advanceInterestCredit={summary.totalBorrowedAdvanceCredit || 0}
+              totalAmountReceived={summary.totalBorrowedPaid || 0}
+              totalOutstanding={summary.totalBorrowedRemaining || 0}
+              scheduledTermInterest={summary.interestToPay || 0}
+            />
           )}
 
           {/* Filter Bar */}
@@ -502,7 +462,7 @@ export default function LoansPage() {
 
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-slate-400">
                           <span>
-                            {isGiven ? 'Principal' : 'Borrowed'}:{' '}
+                            {isGiven ? 'Original' : 'Borrowed'}:{' '}
                             <strong className="text-gray-900 dark:text-white">
                               {formatCurrency(loan.principal, user?.currency)}
                             </strong>
@@ -511,7 +471,7 @@ export default function LoansPage() {
                           <span>
                             Interest Exp:{' '}
                             <strong className="text-gray-900 dark:text-white">
-                              {formatCurrency(loan.totalInterestExpected, user?.currency)}
+                              {formatCurrency(loan.payoffAccruedInterest ?? loan.interestAccruedToDate, user?.currency)}
                             </strong>
                           </span>
                           <span>&bull;</span>
@@ -525,13 +485,13 @@ export default function LoansPage() {
 
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-slate-400">
                           <span>
-                            Rem. Principal:{' '}
-                            <strong>{formatCurrency(loan.remainingPrincipal, user?.currency)}</strong>
+                            Out. Principal:{' '}
+                            <strong>{formatCurrency(loan.payoffRemainingPrincipal ?? loan.remainingPrincipal, user?.currency)}</strong>
                           </span>
                           <span>&bull;</span>
                           <span>
-                            Rem. Interest:{' '}
-                            <strong>{formatCurrency(loan.remainingInterest, user?.currency)}</strong>
+                            Out. Interest:{' '}
+                            <strong>{formatCurrency(loan.payoffRemainingInterest ?? loan.remainingInterest, user?.currency)}</strong>
                           </span>
                           <span>&bull;</span>
                           <span>
@@ -575,7 +535,7 @@ export default function LoansPage() {
                                 : 'text-red-600 dark:text-red-400'
                             }`}
                           >
-                            {formatCurrency(loan.remainingAmount || 0, user?.currency)}
+                            {formatCurrency(loan.payoffTotalOutstanding ?? loan.remainingAmount ?? 0, user?.currency)}
                           </p>
                         </div>
 
@@ -652,6 +612,7 @@ export default function LoansPage() {
               )}
             </div>
           )}
+          <SiteFooter />
         </main>
       </div>
 
@@ -724,6 +685,24 @@ export default function LoansPage() {
           fetchLoansData();
         }}
         onError={(msg) => showToast('error', msg)}
+        onShareSettlementReceipt={(l) => {
+          setDocumentTarget({
+            kind: 'settlement_receipt',
+            loanId: l.id || l._id || '',
+            personName: l.personName,
+            borrowerPhone: l.borrowerPhone,
+          });
+        }}
+        onOpenStatement={(l) => {
+          setDocumentTarget({
+            kind: 'statement',
+            loanId: l.id || l._id || '',
+            personName: l.personName,
+            borrowerPhone: l.borrowerPhone,
+            settledAt: l.settledAt,
+            status: l.status,
+          });
+        }}
       />
 
       <LoanDetailModal
@@ -742,7 +721,40 @@ export default function LoansPage() {
           setSelectedLoan(null);
           setSettlementLoan(l);
         }}
+        onOpenStatement={(l) => {
+          setDocumentTarget({
+            kind: 'statement',
+            loanId: l.id || l._id || '',
+            personName: l.personName,
+            borrowerPhone: l.borrowerPhone,
+            settledAt: l.settledAt,
+            status: l.status,
+          });
+        }}
+        onOpenPaymentReceipt={(l, paymentId) => {
+          setDocumentTarget({
+            kind: 'payment_receipt',
+            loanId: l.id || l._id || '',
+            paymentId,
+            personName: l.personName,
+            borrowerPhone: l.borrowerPhone,
+          });
+        }}
+        onOpenSettlementReceipt={(l) => {
+          setDocumentTarget({
+            kind: 'settlement_receipt',
+            loanId: l.id || l._id || '',
+            personName: l.personName,
+            borrowerPhone: l.borrowerPhone,
+          });
+        }}
         onDeleteLoan={handleDeleteLoan}
+      />
+
+      <LoanDocumentModal
+        target={documentTarget}
+        onClose={() => setDocumentTarget(null)}
+        onNotify={showToast}
       />
     </div>
   );

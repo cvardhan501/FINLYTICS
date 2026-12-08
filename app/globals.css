@@ -103,3 +103,114 @@ body {
 .animate-success-pop {
   animation: successPop 0.45s cubic-bezier(0.16, 1, 0.3, 1) 1 forwards;
 }
+
+/* Reusable FINLYTICS Footer Animations (GPU transform/opacity only, no layout thrashing) */
+@keyframes finlyticsFooterReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes finlyticsFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes finlyticsDividerReveal {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.finlytics-footer-pre {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.finlytics-footer-enter {
+  animation: finlyticsFooterReveal 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.finlytics-footer-brand-enter {
+  animation: finlyticsFadeIn 520ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+
+.finlytics-footer-divider {
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+.finlytics-footer-divider-enter {
+  transform-origin: left center;
+  animation: finlyticsDividerReveal 640ms cubic-bezier(0.16, 1, 0.3, 1) 130ms both;
+}
+
+.finlytics-footer-credit-enter {
+  animation: finlyticsFadeIn 580ms cubic-bezier(0.16, 1, 0.3, 1) 190ms both;
+}
+
+.finlytics-footer-copy-enter {
+  animation: finlyticsFadeIn 620ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+}
+
+.finlytics-footer-link {
+  position: relative;
+  transition: color 200ms ease, opacity 150ms ease, transform 150ms ease;
+}
+
+.finlytics-footer-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0.7;
+}
+
+@media (hover: hover) {
+  .finlytics-footer-link:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+.finlytics-footer-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finlytics-footer-pre,
+  .finlytics-footer-enter,
+  .finlytics-footer-brand-enter,
+  .finlytics-footer-divider,
+  .finlytics-footer-divider-enter,
+  .finlytics-footer-credit-enter,
+  .finlytics-footer-copy-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .finlytics-footer-link::after {
+    transition: none !important;
+  }
+}

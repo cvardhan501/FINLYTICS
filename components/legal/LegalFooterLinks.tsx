@@ -6,7 +6,7 @@ interface LegalFooterLinksProps {
 
 export function LegalFooterLinks({ className = '' }: LegalFooterLinksProps) {
   return (
-    <footer
+    <nav
       aria-label="Legal links"
       className={`flex items-center justify-center gap-3 text-[11px] text-gray-500 dark:text-slate-400 ${className}`.trim()}
     >
@@ -17,6 +17,6 @@ export function LegalFooterLinks({ className = '' }: LegalFooterLinksProps) {
       <Link href="/terms" className="hover:text-[#187A4E] dark:hover:text-emerald-400 transition-colors">
         Terms of Service
       </Link>
-    </footer>
+    </nav>
   );
 }
