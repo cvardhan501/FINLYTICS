@@ -1,8 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Check, Calendar, Tag, CreditCard, FileText, WifiOff } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { X, Check, Calendar, Tag, FileText, Loader2 } from 'lucide-react';
 import { addOfflineTransaction } from '@/lib/pwa/indexedDB';
+
+function createRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `tx_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -15,6 +22,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  if (!isOpen) return null;
+  return <AddTransactionModalInner onClose={onClose} onSuccess={onSuccess} />;
+};
+
+const AddTransactionModalInner: React.FC<{
+  onClose: () => void;
+  onSuccess?: () => void;
+}> = ({ onClose, onSuccess }) => {
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [amount, setAmount] = useState<string>('');
   const [category, setCategory] = useState<string>('Food');
@@ -22,11 +37,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<string>('UPI');
   const [description, setDescription] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
-  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [loading, setLoading] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<string>('');
-
-  if (!isOpen) return null;
+  const isSubmittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string>(createRequestId());
 
   const expenseCategories = ['Food', 'Transport', 'Shopping', 'Bills', 'Education', 'Health', 'Entertainment', 'Other'];
   const incomeCategories = ['Salary', 'Freelance', 'Business', 'Gift', 'Interest', 'Other'];
@@ -34,6 +49,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || loading) return;
+
     if (!amount || parseFloat(amount) <= 0) {
       setFeedback('Please enter a valid amount');
       return;
@@ -43,6 +60,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       return;
     }
 
+    isSubmittingRef.current = true;
     setLoading(true);
     setFeedback('');
 
@@ -64,20 +82,25 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         setFeedback('Saved offline. Will sync automatically when back online!');
         setTimeout(() => {
+          isSubmittingRef.current = false;
           setLoading(false);
           setAmount('');
           setDescription('');
           setNotes('');
+          idempotencyKeyRef.current = createRequestId();
           onClose();
           if (onSuccess) onSuccess();
         }, 800);
         return;
       } catch (err) {
         console.error('Offline save error:', err);
+        isSubmittingRef.current = false;
+        setLoading(false);
+        return;
       }
     }
 
-    // Online API request
+    // Online API request with idempotency protection
     try {
       const res = await fetch('/api/transactions', {
         method: 'POST',
@@ -91,24 +114,37 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           date,
           description,
           notes,
+          idempotencyKey: idempotencyKeyRef.current,
         }),
       });
 
+      const data = await res.json().catch(() => null);
+      if (res.status === 409) {
+        // Duplicate request already processed
+        setFeedback(data?.error || 'Transaction already recorded.');
+        isSubmittingRef.current = false;
+        setLoading(false);
+        return;
+      }
+
       if (!res.ok) {
-        throw new Error('Failed to save transaction');
+        throw new Error(data?.error || 'Failed to save transaction');
       }
 
       setFeedback('Transaction added successfully!');
       setTimeout(() => {
+        isSubmittingRef.current = false;
         setLoading(false);
         setAmount('');
         setDescription('');
         setNotes('');
+        idempotencyKeyRef.current = createRequestId();
         onClose();
         if (onSuccess) onSuccess();
       }, 500);
-    } catch (err: any) {
-      setFeedback(err.message || 'Error saving transaction');
+    } catch (err: unknown) {
+      setFeedback(err instanceof Error ? err.message : 'Error saving transaction');
+      isSubmittingRef.current = false;
       setLoading(false);
     }
   };
@@ -307,10 +343,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 rounded-lg bg-[#187A4E] hover:bg-[#13633F] text-white font-bold text-sm shadow-xs transition-colors flex items-center justify-center gap-2"
+              aria-busy={loading}
+              className="w-full py-3 px-4 rounded-lg bg-[#187A4E] hover:bg-[#13633F] text-white font-bold text-sm shadow-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? (
-                <span>Saving...</span>
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Saving...</span>
+                </>
               ) : (
                 <>
                   <Check className="w-4 h-4 stroke-[3]" />

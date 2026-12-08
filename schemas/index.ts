@@ -33,6 +33,7 @@ export const transactionSchema = z.object({
   notes: z.string().optional(),
   receiptUrl: z.string().optional(),
   isRecurring: z.boolean().default(false),
+  idempotencyKey: z.string().trim().min(1).optional(),
 });
 
 export const budgetSchema = z.object({
@@ -44,16 +45,22 @@ export const budgetSchema = z.object({
 });
 
 export const loanSchema = z.object({
-  personName: z.string().min(1, 'Person name is required'),
+  personName: z.string().trim().min(1, 'Person name is required'),
   type: z.enum(['given', 'borrowed']),
   principal: z.number().positive('Principal amount must be greater than 0'),
   interestRate: z.number().min(0, 'Interest rate cannot be negative').default(0),
   interestType: z.enum(['simple', 'compound']).default('simple'),
+  interestFrequency: z.enum(['none', 'weekly', 'monthly']).optional(),
   compoundingFrequency: z.enum(['annual', 'half_yearly', 'quarterly', 'monthly']).default('annual'),
+  durationValue: z.number().positive('Duration must be greater than 0').optional(),
+  durationUnit: z.enum(['days', 'weeks', 'months']).optional(),
+  durationMonths: z.number().positive().optional(),
   startDate: z.string().or(z.date()),
-  dueDate: z.string().or(z.date()),
-  durationMonths: z.number().positive().default(12),
+  dueDate: z.string().or(z.date()).optional(),
+  expectedCompletionDate: z.string().or(z.date()).optional(),
+  nextDueDate: z.string().or(z.date()).optional(),
   notes: z.string().optional(),
+  idempotencyKey: z.string().trim().min(1).optional(),
 });
 
 export const loanPaymentSchema = z.object({
@@ -61,7 +68,34 @@ export const loanPaymentSchema = z.object({
   amount: z.number().positive('Payment amount must be greater than 0'),
   paymentDate: z.string().or(z.date()),
   paymentMethod: z.string().default('UPI'),
+  allocationType: z
+    .enum([
+      'auto',
+      'interest_only',
+      'advance_interest',
+      'principal_only',
+      'custom',
+      'full',
+      'settlement',
+    ])
+    .default('auto'),
+  principalPaid: z.number().min(0, 'Principal paid cannot be negative').optional(),
+  interestPaid: z.number().min(0, 'Interest paid cannot be negative').optional(),
   notes: z.string().optional(),
+  idempotencyKey: z.string().trim().min(1).optional(),
+});
+
+export const loanSettlementSchema = z.object({
+  settlementDate: z.string().or(z.date()),
+  amountReceived: z.number().min(0, 'Settlement amount cannot be negative'),
+  paymentMethod: z.string().trim().min(1).default('UPI'),
+  notes: z.string().optional(),
+  idempotencyKey: z.string().trim().min(1).optional(),
+});
+
+export const extendDueDateSchema = z.object({
+  newDueDate: z.string().or(z.date()),
+  reason: z.string().trim().optional().default(''),
 });
 
 export const savingsGoalSchema = z.object({

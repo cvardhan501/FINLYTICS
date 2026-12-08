@@ -7,7 +7,8 @@ import { RecurringTransaction } from '@/models/RecurringTransaction';
 import { Budget } from '@/models/Budget';
 import { Transaction } from '@/models/Transaction';
 import { Notification, NotificationCategory, NotificationPriority, NotificationType } from '@/models/Notification';
-import { calculateInterest, calculateBudgetStatus } from '@/lib/finance/calculations';
+import { calculateBudgetStatus } from '@/lib/finance/calculations';
+import { calculateLoanScheduleAndBalances } from '@/lib/finance/loanCalculations';
 import { personalizeAlertWording } from './aiPersonalizer';
 
 export interface ProcessedReminderResult {
@@ -77,27 +78,12 @@ export async function processUserReminders(userId: string): Promise<ProcessedRem
     const loans = await Loan.find({ userId: user._id, status: { $ne: 'paid' } }).lean();
 
     for (const l of loans) {
-      // Calculate remaining amount after partial payments
-      const payments = await LoanPayment.aggregate([
-        { $match: { loanId: l._id } },
-        { $group: { _id: null, total: { $sum: '$amount' } } },
-      ]);
-      const totalPaid = payments[0]?.total || 0;
-
-      const durationYears = (l.durationMonths || 12) / 12;
-      const calc = calculateInterest({
-        principal: l.principal,
-        rate: l.interestRate || 0,
-        durationYears,
-        interestType: l.interestType || 'simple',
-        compoundingFrequency: l.compoundingFrequency || 'annual',
-      });
-
-      const totalDue = calc.totalAmount;
-      const remainingAmount = Math.max(0, Number((totalDue - totalPaid).toFixed(2)));
+      const loanPayments = await LoanPayment.find({ loanId: l._id }).lean();
+      const calc = calculateLoanScheduleAndBalances(l, loanPayments, today);
+      const remainingAmount = calc.remainingAmount;
 
       // If fully settled, skip
-      if (remainingAmount <= 0) continue;
+      if (remainingAmount <= 0.01) continue;
 
       const due = new Date(l.dueDate);
       due.setHours(0, 0, 0, 0);

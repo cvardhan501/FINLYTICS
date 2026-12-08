@@ -4,9 +4,11 @@ import { Transaction } from '@/models/Transaction';
 import { Budget } from '@/models/Budget';
 import { BillSubscription } from '@/models/BillSubscription';
 import { Loan } from '@/models/Loan';
+import { LoanPayment } from '@/models/LoanPayment';
 import { Notification } from '@/models/Notification';
 import { getAuthenticatedUser } from '@/lib/auth/jwt';
 import { calculateUserFinancialSummary } from '@/lib/finance/netWorthCalculator';
+import { calculateLoanScheduleAndBalances } from '@/lib/finance/loanCalculations';
 
 export async function GET(req: NextRequest) {
   const startTime = Date.now();
@@ -24,7 +26,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Execute parallel MongoDB queries & financial calculations
-    const [financialSummary, transactions, budgets, bills, loans, notifications] = await Promise.all([
+    const [financialSummary, transactions, budgets, bills, loans, loanPayments, notifications] = await Promise.all([
       calculateUserFinancialSummary(userId),
       Transaction.find({ userId })
         .select('amount type category account date description paymentMethod')
@@ -33,8 +35,17 @@ export async function GET(req: NextRequest) {
       Budget.find({ userId }).lean(),
       BillSubscription.find({ userId }).sort({ dueDate: 1 }).lean(),
       Loan.find({ userId }).sort({ dueDate: 1 }).lean(),
+      LoanPayment.find({ userId }).lean(),
       Notification.find({ userId, isRead: false }).sort({ createdAt: -1 }).limit(5).lean(),
     ]);
+
+    const paymentsByLoanId = new Map<string, any[]>();
+    loanPayments.forEach((p: any) => {
+      const k = p.loanId.toString();
+      const list = paymentsByLoanId.get(k) || [];
+      list.push(p);
+      paymentsByLoanId.set(k, list);
+    });
 
     // Income vs Expense Aggregation
     const totalIncome = transactions
@@ -85,14 +96,22 @@ export async function GET(req: NextRequest) {
       })),
       ...loans
         .filter((l: any) => l.status !== 'paid' && l.status !== 'cancelled')
-        .map((l: any) => ({
-          id: l._id.toString(),
-          title: `${l.personName} (${l.type === 'given' ? 'To Receive' : 'To Pay'})`,
-          amount: l.remainingAmount || l.principal,
-          date: l.dueDate,
-          subtitle: l.type === 'given' ? 'Receivable' : 'Payable',
-          link: '/loans',
-        })),
+        .map((l: any) => {
+          const calc = calculateLoanScheduleAndBalances(
+            l,
+            paymentsByLoanId.get(l._id.toString()) || [],
+            new Date()
+          );
+          return {
+            id: l._id.toString(),
+            title: `${l.personName} (${l.type === 'given' ? 'To Receive' : 'To Pay'})`,
+            amount: calc.remainingAmount,
+            date: calc.nextDueDate || l.dueDate,
+            subtitle: l.type === 'given' ? 'Receivable' : 'Payable',
+            link: '/loans',
+          };
+        })
+        .filter((item: any) => item.amount > 0.01),
     ].slice(0, 3);
 
     const responseTimeMs = Date.now() - startTime;

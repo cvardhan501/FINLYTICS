@@ -18,6 +18,7 @@ export interface ITransaction extends Document {
   receiptUrl?: string;
   isRecurring: boolean;
   recurringId?: mongoose.Types.ObjectId;
+  idempotencyKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +40,7 @@ const TransactionSchema: Schema<ITransaction> = new Schema(
     receiptUrl: { type: String, default: '' },
     isRecurring: { type: Boolean, default: false },
     recurringId: { type: Schema.Types.ObjectId, ref: 'RecurringTransaction' },
+    idempotencyKey: { type: String, trim: true },
   },
   { timestamps: true }
 );
@@ -46,6 +48,13 @@ const TransactionSchema: Schema<ITransaction> = new Schema(
 TransactionSchema.index({ userId: 1, date: -1 });
 TransactionSchema.index({ userId: 1, type: 1 });
 TransactionSchema.index({ userId: 1, category: 1 });
+TransactionSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  }
+);
 
 export const Transaction: Model<ITransaction> =
   mongoose.models.Transaction || mongoose.model<ITransaction>('Transaction', TransactionSchema);

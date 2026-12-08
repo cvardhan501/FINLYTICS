@@ -3,6 +3,7 @@ import { Liability } from '@/models/Liability';
 import { Account } from '@/models/Account';
 import { Loan } from '@/models/Loan';
 import { LoanPayment } from '@/models/LoanPayment';
+import { calculateLoanScheduleAndBalances, roundMoney } from '@/lib/finance/loanCalculations';
 
 export interface FinancialSummaryResult {
   availableMoney: number;
@@ -117,28 +118,32 @@ export async function calculateUserFinancialSummary(userId: string): Promise<Fin
   });
 
   // 4. Process Loans & Loan Payments
-  const paymentsByLoan = new Map<string, number>();
+  const paymentsByLoan = new Map<string, any[]>();
   userPayments.forEach((p: any) => {
     const lId = p.loanId.toString();
-    paymentsByLoan.set(lId, (paymentsByLoan.get(lId) || 0) + Number(p.amount || 0));
+    const list = paymentsByLoan.get(lId) || [];
+    list.push(p);
+    paymentsByLoan.set(lId, list);
   });
 
   let givenOutstandingTotal = 0;
   let borrowedOutstandingTotal = 0;
+  const now = new Date();
 
   userLoans.forEach((loan: any) => {
     // Exclude paid or cancelled loans
     if (loan.status === 'paid' || loan.status === 'cancelled') {
       return;
     }
-    const totalPaid = paymentsByLoan.get(loan._id.toString()) || 0;
-    const remaining = Math.max(0, Number(loan.principal || 0) - totalPaid);
+    const loanPayments = paymentsByLoan.get(loan._id.toString()) || [];
+    const calc = calculateLoanScheduleAndBalances(loan, loanPayments, now);
+    const remaining = Math.min(calc.remainingPrincipal, calc.remainingAmount);
 
     if (remaining > 0) {
       if (loan.type === 'given') {
-        givenOutstandingTotal += remaining;
+        givenOutstandingTotal = roundMoney(givenOutstandingTotal + remaining);
       } else {
-        borrowedOutstandingTotal += remaining;
+        borrowedOutstandingTotal = roundMoney(borrowedOutstandingTotal + remaining);
       }
     }
   });

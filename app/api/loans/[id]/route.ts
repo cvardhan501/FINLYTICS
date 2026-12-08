@@ -54,8 +54,24 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (body.principal) loan.principal = body.principal;
       if (body.interestRate !== undefined) loan.interestRate = body.interestRate;
       if (body.interestType) loan.interestType = body.interestType;
-      if (body.dueDate) loan.dueDate = new Date(body.dueDate);
+      if (body.interestFrequency) loan.interestFrequency = body.interestFrequency;
+      if (body.dueDate) {
+        if (!loan.originalDueDate) {
+          loan.originalDueDate = loan.dueDate;
+        }
+        loan.dueDate = new Date(body.dueDate);
+      }
       if (body.notes !== undefined) loan.notes = body.notes;
+
+      loan.activityHistory = [
+        ...(loan.activityHistory || []),
+        {
+          type: 'loan_updated',
+          title: 'Loan Details Updated',
+          description: 'Loan terms or notes were updated while preserving prior history.',
+          recordedAt: new Date(),
+        },
+      ];
 
       await loan.save();
 
